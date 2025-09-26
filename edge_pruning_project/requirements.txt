@@ -1,0 +1,10 @@
+torch
+torchvision
+matplotlib
+numpy
+pandas
+jupyter
+onnx
+onnxruntime
+seaborn
+scikit-learn
