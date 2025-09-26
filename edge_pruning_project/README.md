@@ -1,6 +1,6 @@
 # STRUCTURED NEURAL NETWORK PRUNING FOR EFFICIENT EDGE DEVELOPMENT: BALANCING ACCURACY AND RESOURCE CONSTRAINTS
 
-**Author:** Lawrencia
+**Author:** Lawrencia Agbovi
 
 ## Project Overview
 This project builds a PyTorch-based pipeline to train CNNs on CIFAR-10 and TinyImageNet, implements a custom structured pruning algorithm, and deploys optimized models to edge devices like Raspberry Pi and Jetson Nano.
