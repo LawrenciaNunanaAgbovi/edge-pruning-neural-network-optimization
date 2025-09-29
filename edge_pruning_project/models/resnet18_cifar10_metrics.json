@@ -1,0 +1,30 @@
+{
+  "total_epochs": 1,
+  "best_val_accuracy": 52.58,
+  "best_epoch": 1,
+  "final_train_accuracy": 45.546,
+  "final_val_accuracy": 52.58,
+  "total_training_time": 2793.772954940796,
+  "average_epoch_time": 2793.772954940796,
+  "training_history": {
+    "train_losses": [
+      1.4783446865057381
+    ],
+    "train_accuracies": [
+      45.546
+    ],
+    "val_losses": [
+      1.3258006207466126
+    ],
+    "val_accuracies": [
+      52.58
+    ],
+    "learning_rates": [
+      0.0001
+    ],
+    "epoch_times": [
+      2793.772954940796
+    ]
+  },
+  "saved_at": "2025-09-28T23:30:02.071468"
+}

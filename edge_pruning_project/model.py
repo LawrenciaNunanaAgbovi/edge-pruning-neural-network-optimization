@@ -1,50 +1,200 @@
 """
-Model architecture definitions for neural network pruning project.
-Purpose: Define ResNet18 and other CNN architectures with modifications for CIFAR-10.
+Custom ResNet18 implementation for neural network pruning project.
+Purpose: Define custom CNN architectures for CIFAR-10 classification.
 """
 
 import torch
 import torch.nn as nn
-import torchvision.models as models
+import torch.nn.functional as F
 from typing import Dict, Any, Optional
+
+
+class BasicBlock(nn.Module):
+    """
+    Basic ResNet block with 2 convolutional layers and residual (skip) connection.
+    This is the fundamental building block of ResNet18.
+    
+    Architecture:
+        x -> Conv2d(3x3) -> BatchNorm2d -> ReLU -> Conv2d(3x3) -> BatchNorm2d -> (+) -> ReLU
+        |                                                                        ^
+        |-> [Optional Downsample] ------------------------------------------------|
+    """
+    expansion = 1  # BasicBlock doesn't expand the number of channels
+    
+    def __init__(self, in_channels: int, out_channels: int, stride: int = 1, downsample: nn.Module = None):
+        """
+        Initialize a BasicBlock.
+        
+        Args:
+            in_channels (int): Number of input channels
+            out_channels (int): Number of output channels
+            stride (int): Stride for the first convolution (default: 1)
+            downsample (nn.Module): Downsample layer for residual connection when dimensions don't match
+        """
+        super(BasicBlock, self).__init__()
+        
+        # First 3x3 convolution with specified stride
+        self.conv1 = nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, 
+                              padding=1, bias=False)
+        self.bn1 = nn.BatchNorm2d(out_channels)
+        
+        # Second 3x3 convolution (always stride=1)
+        self.conv2 = nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1,
+                              padding=1, bias=False)
+        self.bn2 = nn.BatchNorm2d(out_channels)
+        
+        # ReLU activation
+        self.relu = nn.ReLU(inplace=True)
+        
+        # Downsample for skip connection (when input and output dimensions differ)
+        self.downsample = downsample
+        self.stride = stride
+    
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """
+        Forward pass through BasicBlock with residual connection.
+        
+        Args:
+            x (torch.Tensor): Input tensor
+            
+        Returns:
+            torch.Tensor: Output tensor after residual connection
+        """
+        # Store identity for skip connection
+        identity = x
+        
+        # First convolution block: Conv -> BN -> ReLU
+        out = self.conv1(x)
+        out = self.bn1(out)
+        out = self.relu(out)
+        
+        # Second convolution block: Conv -> BN
+        out = self.conv2(out)
+        out = self.bn2(out)
+        
+        # Apply downsampling to identity if dimensions don't match
+        if self.downsample is not None:
+            identity = self.downsample(x)
+        
+        # Add residual (skip) connection
+        out += identity
+        
+        # Final ReLU activation
+        out = self.relu(out)
+        
+        return out
 
 
 class ResNet18CIFAR10(nn.Module):
     """
-    ResNet18 model adapted for CIFAR-10 classification.
-    Uses pretrained ImageNet weights and modifies the final layer for 10 classes.
+    Custom ResNet18 implementation from scratch for CIFAR-10 classification.
+    
+    Architecture follows the original ResNet paper with modifications for CIFAR-10:
+    - Initial conv layer: 7x7 conv, stride 2, padding 3
+    - MaxPool: 3x3, stride 2, padding 1
+    - Layer 1: 2 BasicBlocks, 64 channels, stride 1
+    - Layer 2: 2 BasicBlocks, 128 channels, stride 2
+    - Layer 3: 2 BasicBlocks, 256 channels, stride 2
+    - Layer 4: 2 BasicBlocks, 512 channels, stride 2
+    - AdaptiveAvgPool2d: (1, 1)
+    - FC layer: 512 -> num_classes
     """
     
-    def __init__(self, pretrained: bool = True, num_classes: int = 10):
+    def __init__(self, pretrained: bool = False, num_classes: int = 10):
         """
-        Initialize ResNet18 for CIFAR-10.
+        Initialize custom ResNet18 for CIFAR-10.
         
         Args:
-            pretrained (bool): Whether to use pretrained ImageNet weights
+            pretrained (bool): Ignored (no pretrained weights for custom implementation)
             num_classes (int): Number of output classes (10 for CIFAR-10)
         """
         super(ResNet18CIFAR10, self).__init__()
         
         self.num_classes = num_classes
-        self.pretrained = pretrained
+        self.pretrained = False  # Custom implementation has no pretrained weights
+        self.in_channels = 64
         
-        # Load pretrained ResNet18
-        self.resnet = models.resnet18(pretrained=pretrained)
+        # Initial convolutional layer
+        # Standard ResNet uses 7x7 conv with stride 2, but we'll use 3x3 for CIFAR-10
+        self.conv1 = nn.Conv2d(3, 64, kernel_size=7, stride=2, padding=3, bias=False)
+        self.bn1 = nn.BatchNorm2d(64)
+        self.relu = nn.ReLU(inplace=True)
+        self.maxpool = nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
         
-        # Get the number of features in the final layer
-        self.num_features = self.resnet.fc.in_features
+        # ResNet layers (each contains multiple BasicBlocks)
+        # ResNet18 configuration: [2, 2, 2, 2] blocks per layer
+        self.layer1 = self._make_layer(BasicBlock, 64, 2, stride=1)   # 64 channels, 2 blocks
+        self.layer2 = self._make_layer(BasicBlock, 128, 2, stride=2)  # 128 channels, 2 blocks
+        self.layer3 = self._make_layer(BasicBlock, 256, 2, stride=2)  # 256 channels, 2 blocks
+        self.layer4 = self._make_layer(BasicBlock, 512, 2, stride=2)  # 512 channels, 2 blocks
         
-        # Replace the final fully connected layer for CIFAR-10 (10 classes)
-        self.resnet.fc = nn.Linear(self.num_features, num_classes)
+        # Global average pooling and classifier
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.fc = nn.Linear(512 * BasicBlock.expansion, num_classes)
         
-        # Initialize the new final layer
-        if pretrained:
-            nn.init.xavier_uniform_(self.resnet.fc.weight)
-            nn.init.constant_(self.resnet.fc.bias, 0)
+        # Initialize weights using He initialization
+        self._initialize_weights()
+    
+    def _make_layer(self, block: nn.Module, channels: int, num_blocks: int, stride: int) -> nn.Sequential:
+        """
+        Create a ResNet layer containing multiple BasicBlocks.
+        
+        Args:
+            block (nn.Module): Block class (BasicBlock)
+            channels (int): Number of output channels for this layer
+            num_blocks (int): Number of blocks in this layer
+            stride (int): Stride for the first block (subsequent blocks use stride=1)
+            
+        Returns:
+            nn.Sequential: Sequential container with all blocks in this layer
+        """
+        downsample = None
+        
+        # Create downsampling layer if needed (when stride != 1 or channels change)
+        if stride != 1 or self.in_channels != channels * block.expansion:
+            downsample = nn.Sequential(
+                nn.Conv2d(self.in_channels, channels * block.expansion,
+                         kernel_size=1, stride=stride, bias=False),
+                nn.BatchNorm2d(channels * block.expansion),
+            )
+        
+        layers = []
+        
+        # First block (may have stride > 1 and downsampling)
+        layers.append(block(self.in_channels, channels, stride, downsample))
+        
+        # Update input channels for subsequent blocks
+        self.in_channels = channels * block.expansion
+        
+        # Add remaining blocks (all have stride=1, no downsampling)
+        for _ in range(1, num_blocks):
+            layers.append(block(self.in_channels, channels))
+        
+        return nn.Sequential(*layers)
+    
+    def _initialize_weights(self):
+        """Initialize network weights using He initialization (optimal for ReLU networks)."""
+        for module in self.modules():
+            if isinstance(module, nn.Conv2d):
+                # He initialization for convolutional layers
+                nn.init.kaiming_normal_(module.weight, mode='fan_out', nonlinearity='relu')
+            elif isinstance(module, nn.BatchNorm2d):
+                # Initialize batch norm weights to 1, bias to 0
+                nn.init.constant_(module.weight, 1)
+                nn.init.constant_(module.bias, 0)
+            elif isinstance(module, nn.Linear):
+                # Normal initialization for linear layers
+                nn.init.normal_(module.weight, 0, 0.01)
+                nn.init.constant_(module.bias, 0)
     
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
-        Forward pass through the network.
+        Forward pass through ResNet18.
+        
+        Data flow:
+        Input(3x224x224) -> Conv1(64x112x112) -> MaxPool(64x56x56) -> 
+        Layer1(64x56x56) -> Layer2(128x28x28) -> Layer3(256x14x14) -> 
+        Layer4(512x7x7) -> AvgPool(512x1x1) -> FC(num_classes)
         
         Args:
             x (torch.Tensor): Input tensor of shape (batch_size, 3, 224, 224)
@@ -52,25 +202,46 @@ class ResNet18CIFAR10(nn.Module):
         Returns:
             torch.Tensor: Output logits of shape (batch_size, num_classes)
         """
-        return self.resnet(x)
+        # Initial convolution and pooling
+        x = self.conv1(x)      # (N, 64, 112, 112)
+        x = self.bn1(x)
+        x = self.relu(x)
+        x = self.maxpool(x)    # (N, 64, 56, 56)
+        
+        # ResNet layers with BasicBlocks
+        x = self.layer1(x)     # (N, 64, 56, 56)
+        x = self.layer2(x)     # (N, 128, 28, 28)
+        x = self.layer3(x)     # (N, 256, 14, 14)
+        x = self.layer4(x)     # (N, 512, 7, 7)
+        
+        # Global average pooling and classification
+        x = self.avgpool(x)    # (N, 512, 1, 1)
+        x = torch.flatten(x, 1)  # (N, 512)
+        x = self.fc(x)         # (N, num_classes)
+        
+        return x
     
     def get_feature_extractor(self) -> nn.Module:
         """
-        Get the feature extractor (all layers except the final classifier).
+        Get the feature extraction layers (everything except the classifier).
         
         Returns:
             nn.Module: Feature extractor module
         """
-        return nn.Sequential(*list(self.resnet.children())[:-1])
+        return nn.Sequential(
+            self.conv1, self.bn1, self.relu, self.maxpool,
+            self.layer1, self.layer2, self.layer3, self.layer4,
+            self.avgpool
+        )
     
     def get_classifier(self) -> nn.Module:
         """
         Get the classifier layer.
         
         Returns:
-            nn.Module: Classifier module
+            nn.Module: Classifier module (fully connected layer)
         """
-        return self.resnet.fc
+        return self.fc
     
     def freeze_feature_extractor(self):
         """Freeze the feature extractor layers (for fine-tuning)."""
@@ -95,7 +266,7 @@ class ResNet18CIFAR10(nn.Module):
         trainable_params = sum(p.numel() for p in self.parameters() if p.requires_grad)
         
         return {
-            'model_name': 'ResNet18-CIFAR10',
+            'model_name': 'Custom-ResNet18-CIFAR10',
             'total_parameters': total_params,
             'trainable_parameters': trainable_params,
             'non_trainable_parameters': total_params - trainable_params,
@@ -108,43 +279,31 @@ class ResNet18CIFAR10(nn.Module):
 
 class MobileNetV2CIFAR10(nn.Module):
     """
-    MobileNetV2 model adapted for CIFAR-10 classification.
-    Lightweight alternative to ResNet18 for edge deployment.
+    Placeholder for MobileNetV2 - focus on custom ResNet18 for now.
+    Can be implemented later using torchvision.models if needed.
     """
     
-    def __init__(self, pretrained: bool = True, num_classes: int = 10):
-        """
-        Initialize MobileNetV2 for CIFAR-10.
-        
-        Args:
-            pretrained (bool): Whether to use pretrained ImageNet weights
-            num_classes (int): Number of output classes (10 for CIFAR-10)
-        """
+    def __init__(self, pretrained: bool = False, num_classes: int = 10):
+        """Initialize MobileNetV2 placeholder."""
         super(MobileNetV2CIFAR10, self).__init__()
-        
         self.num_classes = num_classes
-        self.pretrained = pretrained
+        self.pretrained = False
         
-        # Load pretrained MobileNetV2
-        self.mobilenet = models.mobilenet_v2(pretrained=pretrained)
-        
-        # Get the number of features in the final layer
-        self.num_features = self.mobilenet.classifier[1].in_features
-        
-        # Replace the final classifier for CIFAR-10
-        self.mobilenet.classifier = nn.Sequential(
-            nn.Dropout(0.2),
-            nn.Linear(self.num_features, num_classes)
+        # Simple placeholder - just a basic CNN for now
+        self.features = nn.Sequential(
+            nn.Conv2d(3, 32, 3, stride=2, padding=1, bias=False),
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True),
+            nn.AdaptiveAvgPool2d(1)
         )
-        
-        # Initialize the new final layer
-        if pretrained:
-            nn.init.xavier_uniform_(self.mobilenet.classifier[1].weight)
-            nn.init.constant_(self.mobilenet.classifier[1].bias, 0)
+        self.classifier = nn.Linear(32, num_classes)
     
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass through the network."""
-        return self.mobilenet(x)
+        x = self.features(x)
+        x = torch.flatten(x, 1)
+        x = self.classifier(x)
+        return x
     
     def get_model_info(self) -> Dict[str, Any]:
         """Get comprehensive model information."""
@@ -152,7 +311,7 @@ class MobileNetV2CIFAR10(nn.Module):
         trainable_params = sum(p.numel() for p in self.parameters() if p.requires_grad)
         
         return {
-            'model_name': 'MobileNetV2-CIFAR10',
+            'model_name': 'MobileNetV2-CIFAR10-Placeholder',
             'total_parameters': total_params,
             'trainable_parameters': trainable_params,
             'non_trainable_parameters': total_params - trainable_params,
@@ -164,14 +323,14 @@ class MobileNetV2CIFAR10(nn.Module):
 
 
 def create_model(model_name: str = 'resnet18', 
-                pretrained: bool = True, 
+                pretrained: bool = False, 
                 num_classes: int = 10) -> nn.Module:
     """
     Factory function to create different model architectures.
     
     Args:
         model_name (str): Name of the model ('resnet18', 'mobilenet_v2')
-        pretrained (bool): Whether to use pretrained weights
+        pretrained (bool): Ignored for custom implementations (default: False)
         num_classes (int): Number of output classes
         
     Returns:
@@ -183,9 +342,10 @@ def create_model(model_name: str = 'resnet18',
     model_name = model_name.lower()
     
     if model_name == 'resnet18':
-        return ResNet18CIFAR10(pretrained=pretrained, num_classes=num_classes)
+        # Use custom ResNet18 implementation
+        return ResNet18CIFAR10(pretrained=False, num_classes=num_classes)
     elif model_name == 'mobilenet_v2':
-        return MobileNetV2CIFAR10(pretrained=pretrained, num_classes=num_classes)
+        return MobileNetV2CIFAR10(pretrained=False, num_classes=num_classes)
     else:
         raise ValueError(f"Unsupported model: {model_name}. "
                         f"Supported models: ['resnet18', 'mobilenet_v2']")

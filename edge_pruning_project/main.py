@@ -26,7 +26,7 @@ def parse_arguments():
     # Model arguments
     parser.add_argument('--model', type=str, default='resnet18',
                        choices=['resnet18', 'mobilenet_v2'],
-                       help='Model architecture to use')
+                       help='Model architecture to use (resnet18 is custom implementation)')
     
     # Training arguments
     parser.add_argument('--epochs', type=int, default=15,

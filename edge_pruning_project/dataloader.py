@@ -1,6 +1,5 @@
 """
 Data loading utilities for CIFAR-10 dataset.
-Author: Lawrencia
 Purpose: Handle dataset loading, transforms, and data loader creation for training and testing.
 """
 
@@ -73,7 +72,7 @@ class CIFAR10DataLoader:
             self.train_dataset = torchvision.datasets.CIFAR10(
                 root=self.data_dir,
                 train=True,
-                download=False,  # Assuming data is already downloaded
+                download=True,  
                 transform=self.train_transform
             )
             
@@ -81,7 +80,7 @@ class CIFAR10DataLoader:
             self.test_dataset = torchvision.datasets.CIFAR10(
                 root=self.data_dir,
                 train=False,
-                download=False,
+                download=True,
                 transform=self.test_transform
             )
             
