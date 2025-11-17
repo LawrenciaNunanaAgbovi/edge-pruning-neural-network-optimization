@@ -1,7 +1,4 @@
-"""
-Custom ResNet18 implementation for neural network pruning project.
-Purpose: Define custom CNN architectures for CIFAR-10 classification.
-"""
+"""Custom ResNet18 implementation for CIFAR-10."""
 
 import torch
 import torch.nn as nn
@@ -10,30 +7,12 @@ from typing import Dict, Any, Optional
 
 
 class BasicBlock(nn.Module):
-    """
-    Basic ResNet block with 2 convolutional layers and residual (skip) connection.
-    This is the fundamental building block of ResNet18.
-    
-    Architecture:
-        x -> Conv2d(3x3) -> BatchNorm2d -> ReLU -> Conv2d(3x3) -> BatchNorm2d -> (+) -> ReLU
-        |                                                                        ^
-        |-> [Optional Downsample] ------------------------------------------------|
-    """
-    expansion = 1  # BasicBlock doesn't expand the number of channels
+    """Basic ResNet block with two conv layers and residual connection."""
+    expansion = 1
     
     def __init__(self, in_channels: int, out_channels: int, stride: int = 1, downsample: nn.Module = None):
-        """
-        Initialize a BasicBlock.
-        
-        Args:
-            in_channels (int): Number of input channels
-            out_channels (int): Number of output channels
-            stride (int): Stride for the first convolution (default: 1)
-            downsample (nn.Module): Downsample layer for residual connection when dimensions don't match
-        """
         super(BasicBlock, self).__init__()
         
-        # First 3x3 convolution with specified stride
         self.conv1 = nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, 
                               padding=1, bias=False)
         self.bn1 = nn.BatchNorm2d(out_channels)

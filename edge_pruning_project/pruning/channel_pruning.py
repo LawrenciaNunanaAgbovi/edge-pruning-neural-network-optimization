@@ -1,11 +1,4 @@
-"""
-Channel-wise pruning implementation.
-Author: Lawrencia Agbovi
-Purpose: Specialized channel pru            # Update corresponding BatchNorm layer
-            bn_layer = self._find_corresponding_bn(conv_name)
-            if bn_layer is not None:
-                self._update_bn_layer(bn_layer, keep_indices)or convolutional layers.
-"""
+"""Channel-wise pruning for convolutional networks."""
 
 import torch
 import torch.nn as nn
@@ -14,18 +7,9 @@ from typing import Dict, List, Tuple
 
 
 class ChannelPruner(StructuredPruner):
-    """
-    Specialized pruner for channel-wise pruning of convolutional networks.
-    """
+    """Specialized pruner for channel-wise pruning."""
     
     def __init__(self, model: nn.Module, device: str = 'cpu'):
-        """
-        Initialize channel pruner.
-        
-        Args:
-            model (nn.Module): Model to prune
-            device (str): Device for computation
-        """
         super().__init__(model, device)
         self.conv_layers = self._get_conv_layers()
         self.fc_layers = self._get_fc_layers()
@@ -34,7 +18,7 @@ class ChannelPruner(StructuredPruner):
         print(f"   Found {len(self.conv_layers)} convolutional layers")
     
     def _get_conv_layers(self) -> List[Tuple[str, nn.Conv2d]]:
-        """Get all convolutional layers in the model."""
+        """Get all convolutional layers."""
         conv_layers = []
         for name, module in self.model.named_modules():
             if isinstance(module, nn.Conv2d):
@@ -42,35 +26,38 @@ class ChannelPruner(StructuredPruner):
         return conv_layers
         
     def _get_fc_layers(self) -> List[Tuple[str, nn.Linear]]:
-        """Get all fully connected layers in the model."""
+        """Get all fully connected layers."""
         fc_layers = []
         for name, module in self.model.named_modules():
             if isinstance(module, nn.Linear):
                 fc_layers.append((name, module))
         return fc_layers
     
-    def prune_by_magnitude(self, pruning_ratio: float = 0.5, layer_wise: bool = True) -> Dict:
+    def prune_by_magnitude(self, pruning_ratio: float = 0.5, layer_wise: bool = True, method: str = 'l2', data_loader=None) -> Dict:
         """
-        Prune channels based on weight magnitude.
+        Prune channels based on weight importance.
         
         Args:
             pruning_ratio (float): Fraction of channels to prune
             layer_wise (bool): If True, prune each layer independently
+            method (str): Pruning method - 'l1', 'l2', 'gradient', 'activation', or custom
+            data_loader: DataLoader for activation-based methods (optional)
             
         Returns:
             dict: Pruning results
         """
-        print(f"\nMagnitude-based channel pruning")
+        print(f"\n{method.upper()}-based channel pruning")
         print(f"   Pruning ratio: {pruning_ratio:.1%}")
+        print(f"   Method: {method}")
         print(f"   ResNet block-aware pruning: True")
         
         # Use ResNet-aware block pruning for better architecture compatibility
-        return self._prune_resnet_blocks(pruning_ratio)
+        return self._prune_resnet_blocks(pruning_ratio, method=method, data_loader=data_loader)
     
-    def _prune_layer_wise(self, pruning_ratio: float) -> Dict:
+    def _prune_layer_wise(self, pruning_ratio: float, method: str = 'l2', data_loader=None) -> Dict:
         """Prune each layer independently."""
         results = {
-            'method': 'magnitude_layer_wise',
+            'method': f'{method}_layer_wise',
             'pruning_ratio': pruning_ratio,
             'layers_pruned': {},
             'channels_before': 0,
@@ -85,8 +72,8 @@ class ChannelPruner(StructuredPruner):
             original_channels = conv_layer.out_channels
             channels_to_prune = max(1, int(original_channels * pruning_ratio))
             
-            # Calculate channel importance (L2 norm of filters)
-            filter_norms = torch.norm(conv_layer.weight.data.view(conv_layer.out_channels, -1), dim=1)
+            # Calculate channel importance using specified method
+            filter_norms = self.analyze_layer_importance(conv_layer, method=method, data_loader=data_loader)
             
             # Get indices of least important channels
             _, prune_indices = torch.topk(filter_norms, channels_to_prune, largest=False)
@@ -133,7 +120,7 @@ class ChannelPruner(StructuredPruner):
         
         return self._finalize_results(results)
     
-    def _prune_resnet_blocks(self, pruning_ratio: float) -> Dict:
+    def _prune_resnet_blocks(self, pruning_ratio: float, method: str = 'l2', data_loader=None) -> Dict:
         """Prune ResNet blocks in a coordinated manner to handle residual connections."""
         # Initialize tracking for updated layers
         self._updated_layers = set()
@@ -207,8 +194,8 @@ class ChannelPruner(StructuredPruner):
                 
             channels_to_prune = max(1, int(original_channels * pruning_ratio))
             
-            # Calculate channel importance (L2 norm of filters)
-            filter_norms = torch.norm(representative_layer.weight.data.view(representative_layer.out_channels, -1), dim=1)
+            # Calculate channel importance using specified method
+            filter_norms = self.analyze_layer_importance(representative_layer, method=method, data_loader=data_loader)
             
             # Get indices of least important channels
             _, prune_indices = torch.topk(filter_norms, channels_to_prune, largest=False)

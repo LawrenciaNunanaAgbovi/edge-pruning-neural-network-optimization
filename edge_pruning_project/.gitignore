@@ -80,6 +80,10 @@ checkpoints/
 outputs/
 results/
 
+# Documentation
+*.md
+*.pdf
+
 # Temporary files
 *.tmp
 *.bak

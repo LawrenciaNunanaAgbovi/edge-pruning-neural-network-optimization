@@ -1,8 +1,4 @@
-"""
-Main structured pruning implementation for neural networks.
-Author: Lawrencia Agbovi
-Purpose: Implement channel and filter-based pruning for CNN models.
-"""
+"""Structured pruning implementation for neural networks."""
 
 import torch
 import torch.nn as nn
@@ -12,25 +8,14 @@ import copy
 
 
 class StructuredPruner:
-    """
-    Main class for structured pruning of neural networks.
-    Supports channel-wise and filter-wise pruning strategies.
-    """
+    """Base class for structured pruning operations."""
     
     def __init__(self, model: nn.Module, device: str = 'cpu'):
-        """
-        Initialize the structured pruner.
-        
-        Args:
-            model (nn.Module): The model to prune
-            device (str): Device to perform pruning on
-        """
         self.original_model = model
         self.device = device
         self.model = copy.deepcopy(model).to(device)
         self.pruning_history = []
         
-        # Store original model stats
         self.original_params = sum(p.numel() for p in self.original_model.parameters())
         self.original_size_mb = self.original_params * 4 / (1024 ** 2)
         
@@ -38,74 +23,130 @@ class StructuredPruner:
         print(f"   Original model parameters: {self.original_params:,}")
         print(f"   Original model size: {self.original_size_mb:.2f} MB")
     
-    def analyze_layer_importance(self, layer: nn.Module, method: str = 'magnitude') -> torch.Tensor:
-        """
-        Analyze the importance of channels/filters in a layer.
-        
-        Args:
-            layer (nn.Module): Layer to analyze
-            method (str): Method for importance calculation ('magnitude', 'gradient')
-            
-        Returns:
-            torch.Tensor: Importance scores for each channel/filter
-        """
+    def analyze_layer_importance(self, layer: nn.Module, method: str = 'l2', data_loader=None) -> torch.Tensor:
+        """Calculate channel importance using different metrics."""
         if not isinstance(layer, (nn.Conv2d, nn.Linear)):
             raise ValueError("Layer must be Conv2d or Linear")
         
-        if method == 'magnitude':
-            # Calculate L2 norm of weights for each output channel/filter
+        if method in ['l1', 'L1']:
             if isinstance(layer, nn.Conv2d):
-                # For Conv2d: weight shape is (out_channels, in_channels, kernel_h, kernel_w)
-                # Calculate norm across input channels and spatial dimensions
+                weight_reshaped = layer.weight.data.view(layer.out_channels, -1)
+                importance = torch.sum(torch.abs(weight_reshaped), dim=1)
+            else:
+                importance = torch.sum(torch.abs(layer.weight.data), dim=1)
+        
+        elif method in ['l2', 'L2', 'magnitude']:
+            if isinstance(layer, nn.Conv2d):
                 importance = torch.norm(layer.weight.data.view(layer.out_channels, -1), dim=1)
-            else:  # Linear layer
-                # For Linear: weight shape is (out_features, in_features)
+            else:
                 importance = torch.norm(layer.weight.data, dim=1)
         
         elif method == 'gradient':
-            # Use gradient information (requires gradients to be computed)
             if layer.weight.grad is not None:
                 if isinstance(layer, nn.Conv2d):
                     importance = torch.norm(layer.weight.grad, dim=(1, 2, 3))
                 else:
                     importance = torch.norm(layer.weight.grad, dim=1)
             else:
-                print("Warning: No gradients found, falling back to magnitude-based importance")
-                return self.analyze_layer_importance(layer, 'magnitude')
+                print("Warning: No gradients found, falling back to L2 norm")
+                return self.analyze_layer_importance(layer, 'l2')
+        
+        elif method in ['activation', 'dropout']:
+            if data_loader is None:
+                print("Warning: activation-based method requires data_loader, falling back to L2")
+                return self.analyze_layer_importance(layer, 'l2')
+            importance = self._calculate_activation_importance(layer, data_loader)
+        
+        elif method in ['variance', 'var']:
+            # High variance indicates diverse, important features
+            if isinstance(layer, nn.Conv2d):
+                weight_reshaped = layer.weight.data.view(layer.out_channels, -1)
+                importance = torch.var(weight_reshaped, dim=1)
+            else:
+                importance = torch.var(layer.weight.data, dim=1)
+        
+        elif method in ['orthogonality', 'orthogonal', 'independence']:
+            # Custom method: combines feature independence with sparsity
+            # Channels that are both unique and sparse are most important
+            
+            if isinstance(layer, nn.Conv2d):
+                weight_reshaped = layer.weight.data.view(layer.out_channels, -1)
+            else:
+                weight_reshaped = layer.weight.data
+            
+            # Measure how different each channel is from others
+            weight_normalized = torch.nn.functional.normalize(weight_reshaped, p=2, dim=1)
+            similarity_matrix = torch.abs(weight_normalized @ weight_normalized.T)
+            similarity_matrix.fill_diagonal_(0)
+            avg_similarity = similarity_matrix.mean(dim=1)
+            orthogonality_score = 1.0 - avg_similarity
+            
+            # Combine with L1 norm for sparsity awareness
+            l1_score = torch.sum(torch.abs(weight_reshaped), dim=1)
+            
+            # Normalize both to [0, 1]
+            orthogonality_norm = (orthogonality_score - orthogonality_score.min()) / (orthogonality_score.max() - orthogonality_score.min() + 1e-10)
+            l1_norm = (l1_score - l1_score.min()) / (l1_score.max() - l1_score.min() + 1e-10)
+            
+            # Geometric mean ensures both criteria matter
+            importance = torch.sqrt((orthogonality_norm + 0.1) * (l1_norm + 0.1))
         
         else:
-            raise ValueError(f"Unknown importance method: {method}")
+            raise ValueError(f"Unknown importance method: {method}. Use 'l1', 'l2', 'variance', 'orthogonality', or 'gradient'")
+        
+        return importance
+    
+    def _calculate_activation_importance(self, layer: nn.Module, data_loader) -> torch.Tensor:
+        """Calculate importance based on how much each channel activates on real data."""
+        if not isinstance(layer, (nn.Conv2d, nn.Linear)):
+            raise ValueError("Layer must be Conv2d or Linear")
+        
+        # Register hook to capture activations
+        activations = []
+        
+        def hook_fn(module, input, output):
+            activations.append(output.detach())
+        
+        hook = layer.register_forward_hook(hook_fn)
+        
+        self.model.eval()
+        num_batches = min(10, len(data_loader))
+        
+        with torch.no_grad():
+            for i, (inputs, _) in enumerate(data_loader):
+                if i >= num_batches:
+                    break
+                inputs = inputs.to(self.device)
+                _ = self.model(inputs)
+        
+        hook.remove()
+        
+        if len(activations) == 0:
+            print("Warning: No activations captured, falling back to L2")
+            return self.analyze_layer_importance(layer, 'l2')
+        
+        all_activations = torch.cat(activations, dim=0)
+        
+        if isinstance(layer, nn.Conv2d):
+            importance = torch.mean(torch.abs(all_activations), dim=(0, 2, 3))
+        else:
+            importance = torch.mean(torch.abs(all_activations), dim=0)
         
         return importance
     
     def get_prunable_layers(self) -> List[Tuple[str, nn.Module]]:
-        """
-        Get list of layers that can be pruned.
-        
-        Returns:
-            List of (layer_name, layer_module) tuples
-        """
+        """Get layers that can be pruned."""
         prunable_layers = []
         
         for name, module in self.model.named_modules():
             if isinstance(module, (nn.Conv2d, nn.Linear)):
-                # Skip the final classification layer to maintain output dimensions
                 if 'fc' not in name.lower() or 'classifier' not in name.lower():
                     prunable_layers.append((name, module))
         
         return prunable_layers
     
     def prune_channels(self, pruning_ratio: float = 0.5, method: str = 'magnitude') -> Dict:
-        """
-        Perform channel-wise pruning on the model.
-        
-        Args:
-            pruning_ratio (float): Fraction of channels to prune (0.0 to 1.0)
-            method (str): Pruning method ('magnitude' or 'gradient')
-            
-        Returns:
-            dict: Pruning results and statistics
-        """
+        """Perform channel-wise pruning on the model."""
         print(f"\nStarting channel pruning...")
         print(f"   Pruning ratio: {pruning_ratio:.1%}")
         print(f"   Method: {method}")
@@ -127,25 +168,19 @@ class StructuredPruner:
                 if channels_to_prune == 0:
                     continue
                 
-                # Calculate importance scores
                 importance = self.analyze_layer_importance(layer, method)
-                
-                # Get indices of least important channels
                 _, indices_to_prune = torch.topk(importance, channels_to_prune, largest=False)
                 
-                # Create mask for keeping channels
                 keep_mask = torch.ones(original_channels, dtype=torch.bool)
                 keep_mask[indices_to_prune] = False
                 keep_indices = torch.where(keep_mask)[0]
                 
-                # Prune the layer weights
                 new_weight = layer.weight.data[keep_indices]
                 if layer.bias is not None:
                     new_bias = layer.bias.data[keep_indices]
                 else:
                     new_bias = None
                 
-                # Update layer parameters
                 new_out_channels = len(keep_indices)
                 layer.out_channels = new_out_channels
                 layer.weight = nn.Parameter(new_weight)
