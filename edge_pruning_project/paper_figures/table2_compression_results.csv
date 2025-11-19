@@ -1,0 +1,6 @@
+Method,Parameters,Size (MB),Compression,Reduction
+Original Model,"11,181,642",42.65,1.00×,0%
+L1 Pruned,"5,511,842",21.03,2.03×,50.7%
+L2 Pruned,"5,511,842",21.03,2.03×,50.7%
+Variance Pruned,"5,511,842",21.03,2.03×,50.7%
+Orthogonality Pruned,"5,511,842",21.03,2.03×,50.7%

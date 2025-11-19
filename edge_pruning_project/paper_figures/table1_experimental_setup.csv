@@ -1,0 +1,15 @@
+Component,Value
+Dataset,CIFAR-10
+Train Samples,"50,000"
+Test Samples,"10,000"
+Image Size,32×32×3
+Classes,10
+Model,ResNet18
+Original Params,"11,181,642"
+Original Size,42.65 MB
+Pruning Ratio,30%
+Batch Size,128
+Optimizer,SGD (momentum=0.9)
+Learning Rate,0.001
+Fine-tuning Epochs,10
+LR Schedule,Cosine Annealing

@@ -94,7 +94,7 @@ def setup_environment(args):
     os.makedirs(args.model_dir, exist_ok=True)
     os.makedirs(args.data_dir, exist_ok=True)
     
-    print(f"🔧 Environment Setup Complete")
+    print(f"Environment Setup Complete")
     print(f"   Random seed: {args.seed}")
     print(f"   Model directory: {args.model_dir}")
     print(f"   Data directory: {args.data_dir}")
@@ -103,9 +103,9 @@ def setup_environment(args):
 def print_configuration(args):
     """Print training configuration."""
     print("\n" + "=" * 80)
-    print("🎯 STRUCTURED NEURAL NETWORK PRUNING - BASELINE TRAINING")
+    print("STRUCTURED NEURAL NETWORK PRUNING - BASELINE TRAINING")
     print("=" * 80)
-    print(f"📋 Configuration:")
+    print(f"Configuration:")
     print(f"   Model: {args.model}")
     print(f"   Mode: {args.mode}")
     print(f"   Epochs: {args.epochs}")
@@ -121,7 +121,7 @@ def print_configuration(args):
 
 def train_model(args):
     """Train the baseline model."""
-    print(f"\n🚀 Starting baseline training for {args.model}...")
+    print(f"\nStarting baseline training for {args.model}...")
     
     start_time = time.time()
     
@@ -161,8 +161,8 @@ def train_model(args):
     
     total_time = time.time() - start_time
     
-    print(f"\n🎉 Training completed in {total_time:.1f} seconds!")
-    print(f"📊 Results Summary:")
+    print(f"\nTraining completed in {total_time:.1f} seconds!")
+    print(f"Results Summary:")
     print(f"   Best Validation Accuracy: {results['best_val_accuracy']:.2f}%")
     print(f"   Final Validation Accuracy: {results['final_val_accuracy']:.2f}%")
     print(f"   Total Training Time: {results['total_training_time']:.1f}s")
@@ -172,13 +172,13 @@ def train_model(args):
 
 def evaluate_model(args):
     """Evaluate a trained model."""
-    print(f"\n📊 Evaluating {args.model} model...")
+    print(f"\nEvaluating {args.model} model...")
     
     # Look for best model checkpoint
     best_model_path = os.path.join(args.model_dir, f'{args.model}_cifar10_best.pth')
     
     if not os.path.exists(best_model_path):
-        print(f"❌ Best model not found at {best_model_path}")
+        print(f"Best model not found at {best_model_path}")
         print("   Please train the model first using --mode train")
         return None
     
@@ -217,7 +217,7 @@ def evaluate_model(args):
         model, test_loader, criterion, str(device), 10
     )
     
-    print(f"📈 Evaluation Results:")
+    print(f"Evaluation Results:")
     print(f"   Test Loss: {test_loss:.4f}")
     print(f"   Test Accuracy: {test_acc:.2f}%")
     print(f"   Evaluation Time: {detailed_metrics['evaluation_time']:.2f}s")
@@ -225,7 +225,7 @@ def evaluate_model(args):
     
     # Print per-class accuracies
     class_names = dataset_info['classes']
-    print(f"\n📋 Per-Class Accuracies:")
+    print(f"\nPer-Class Accuracies:")
     for i, (class_name, acc) in enumerate(zip(class_names, detailed_metrics['per_class_accuracy'])):
         print(f"   {class_name:12}: {acc:6.2f}%")
     
@@ -234,13 +234,13 @@ def evaluate_model(args):
 
 def visualize_results(args):
     """Create visualizations for training results."""
-    print(f"\n📊 Creating visualizations for {args.model}...")
+    print(f"\nCreating visualizations for {args.model}...")
     
     # Look for metrics file
     metrics_file = os.path.join(args.model_dir, f'{args.model}_cifar10_metrics.json')
     
     if not os.path.exists(metrics_file):
-        print(f"❌ Metrics file not found at {metrics_file}")
+        print(f"Metrics file not found at {metrics_file}")
         print("   Please train the model first using --mode train")
         return
     
@@ -251,7 +251,7 @@ def visualize_results(args):
         save_dir=args.model_dir
     )
     
-    print(f"✅ Visualizations created and saved to {args.model_dir}")
+    print(f"Visualizations created and saved to {args.model_dir}")
 
 
 def main():
@@ -275,7 +275,7 @@ def main():
             visualize_results(args)
         elif args.mode == 'all':
             # Execute all modes in sequence
-            print(f"\n🔄 Executing complete pipeline...")
+            print(f"\nExecuting complete pipeline...")
             
             # Train
             results = train_model(args)
@@ -288,21 +288,21 @@ def main():
             print(f"\n" + "-" * 80)
             visualize_results(args)
             
-            print(f"\n🎊 Complete pipeline finished successfully!")
+            print(f"\nComplete pipeline finished successfully!")
         
         else:
             raise ValueError(f"Unknown mode: {args.mode}")
     
     except KeyboardInterrupt:
-        print(f"\n⏹️  Training interrupted by user")
+        print(f"\nTraining interrupted by user")
         sys.exit(1)
     except Exception as e:
-        print(f"\n❌ Error occurred: {e}")
+        print(f"\nError occurred: {e}")
         import traceback
         traceback.print_exc()
         sys.exit(1)
     
-    print(f"\n✅ Execution completed successfully!")
+    print(f"\nExecution completed successfully!")
 
 
 if __name__ == "__main__":
