@@ -16,19 +16,20 @@ This project implements a **novel orthogonality-based structured channel pruning
 
 1. **Novel Pruning Method:** Orthogonality-based criterion that explicitly preserves filter diversity
 2. **Comprehensive Comparison:** Systematic evaluation against 3 baseline methods (L1, L2, variance)
-3. **Strong Results:** 39.85% accuracy (best) with 2.03× compression on ResNet-18/CIFAR-10
-4. **Fair Framework:** Controlled experimental design ensuring valid method comparison
+3. **Strong Results:** Orthogonality-based method achieves 71.37% final accuracy with 2.03× compression on ResNet-18/CIFAR-10, closely matching variance (74.28%), L1 (73.14%), and L2 (72.34%) baselines.
+4. **Fair Framework:** Controlled experimental design ensuring valid and reproducible method comparison
 
 ### Results Summary
 
-| Method | Accuracy | Improvement over Baseline |
-|--------|----------|--------------------------|
-| **Orthogonality (Ours)** | **39.85%** | **Best** |
-| Variance | 39.37% | +0.48% worse |
-| L2-norm | 39.27% | +0.58% worse |
-| L1-norm | 39.16% | +0.69% worse |
 
-*All methods achieve identical 2.03× compression (11.2M → 5.5M parameters)*
+| Method         | Baseline (%) | After Pruning (%) | After Fine-tuning (%) | Final vs Baseline (%) |
+|--------------- |--------------|-------------------|-----------------------|----------------------|
+| L1             | 86.92        | 10.97             | 73.14                 | -13.78               |
+| L2             | 86.92        | 9.25              | 72.34                 | -14.58               |
+| Variance       | 86.92        | 11.21             | 74.28                 | -12.64               |
+| Orthogonality  | 86.92        | 10.16             | 71.37                 | -15.55               |
+
+*All methods achieve identical 2.03× compression (11.18M → 5.51M parameters)*
 
 ---
 
@@ -186,21 +187,22 @@ python finetune_pruned.py --model models/resnet18_orthogonality_pruned.pth --epo
 
 ## Results
 
+
 ### Accuracy Comparison
 
-All methods start from 10.21% baseline and achieve:
-
-- **Orthogonality (Ours):** 39.85% 
-- **Variance:** 39.37%
-- **L2-norm:** 39.27%
-- **L1-norm:** 39.16%
+| Method         | Baseline (%) | After Pruning (%) | After Fine-tuning (%) | Final vs Baseline (%) |
+|--------------- |--------------|-------------------|-----------------------|----------------------|
+| L1             | 86.92        | 10.97             | 73.14                 | -13.78               |
+| L2             | 86.92        | 9.25              | 72.34                 | -14.58               |
+| Variance       | 86.92        | 11.21             | 74.28                 | -12.64               |
+| Orthogonality  | 86.92        | 10.16             | 71.37                 | -15.55               |
 
 ### Compression Statistics
 
 - **Original Parameters:** 11,181,642
 - **Pruned Parameters:** 5,511,842
 - **Compression Ratio:** 2.03×
-- **Memory Savings:** ~45%
+- **Memory Savings:** ~50.7%
 
 ---
 

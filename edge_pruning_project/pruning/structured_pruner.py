@@ -278,34 +278,3 @@ class StructuredPruner:
             },
             'pruning_operations': len(self.pruning_history)
         }
-
-
-if __name__ == "__main__":
-    # Test the pruning functionality
-    print("Testing Structured Pruning...")
-    print("=" * 50)
-    
-    # Create a simple test model
-    test_model = nn.Sequential(
-        nn.Conv2d(3, 64, 3, padding=1),
-        nn.ReLU(),
-        nn.Conv2d(64, 128, 3, padding=1),
-        nn.ReLU(),
-        nn.AdaptiveAvgPool2d(1),
-        nn.Flatten(),
-        nn.Linear(128, 10)
-    )
-    
-    # Initialize pruner
-    pruner = StructuredPruner(test_model)
-    
-    # Test pruning
-    results = pruner.prune_channels(pruning_ratio=0.3)
-    
-    # Get summary
-    summary = pruner.get_model_summary()
-    print(f"\nModel Summary:")
-    print(f"Compression ratio: {summary['compression']['ratio']:.2f}x")
-    print(f"Size reduction: {summary['compression']['size_reduction_percent']:.1f}%")
-    
-    print("\nPruning test completed successfully!")

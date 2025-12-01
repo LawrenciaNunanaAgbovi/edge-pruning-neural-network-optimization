@@ -447,34 +447,3 @@ def load_model(model_class: type,
         print(f"  Loss: {checkpoint['loss']:.4f}")
     
     return model
-
-
-if __name__ == "__main__":
-    # Test the model creation and functionality
-    print("Testing Model Creation...")
-    print("=" * 50)
-    
-    try:
-        # Test ResNet18
-        print("\n1. Testing ResNet18...")
-        resnet_model = create_model('resnet18', pretrained=True, num_classes=10)
-        print_model_summary(resnet_model)
-        
-        # Test forward pass
-        dummy_input = torch.randn(1, 3, 224, 224)
-        output = resnet_model(dummy_input)
-        print(f"✓ Forward pass successful. Output shape: {output.shape}")
-        
-        # Test MobileNetV2
-        print("\n2. Testing MobileNetV2...")
-        mobilenet_model = create_model('mobilenet_v2', pretrained=True, num_classes=10)
-        print_model_summary(mobilenet_model)
-        
-        # Test forward pass
-        output = mobilenet_model(dummy_input)
-        print(f"✓ Forward pass successful. Output shape: {output.shape}")
-        
-        print(f"\n✓ All model tests passed!")
-        
-    except Exception as e:
-        print(f"✗ Model test failed: {e}")

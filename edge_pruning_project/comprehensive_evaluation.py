@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 
-def get_data_loaders(batch_size=128):
+def get_data_loaders(batch_size=128, train_subset_ratio=0.3):
     """Get CIFAR-10 train and test loaders."""
     transform_train = transforms.Compose([
         transforms.RandomCrop(32, padding=4),
@@ -35,6 +35,12 @@ def get_data_loaders(batch_size=128):
     
     trainset = datasets.CIFAR10(root='./data', train=True, download=True, transform=transform_train)
     testset = datasets.CIFAR10(root='./data', train=False, download=True, transform=transform_test)
+    
+    # Use subset of training data for faster fine-tuning
+    if train_subset_ratio < 1.0:
+        subset_size = int(len(trainset) * train_subset_ratio)
+        indices = torch.randperm(len(trainset))[:subset_size]
+        trainset = torch.utils.data.Subset(trainset, indices)
     
     trainloader = DataLoader(trainset, batch_size=batch_size, shuffle=True, num_workers=2)
     testloader = DataLoader(testset, batch_size=batch_size, shuffle=False, num_workers=2)
@@ -161,7 +167,7 @@ def evaluate_pruning_method(method_name, model_path, pruning_ratio, train_loader
     print(f"\nStep 2: Applying {method_name} pruning (ratio: {pruning_ratio:.1%})...")
     pruner = ChannelPruner(model, device=device)
     
-    pruning_results = pruner.prune_by_magnitude(
+    pruner.prune_by_magnitude(
         pruning_ratio=pruning_ratio,
         layer_wise=True,
         method=method_name
@@ -247,7 +253,7 @@ def main():
     # Configuration
     model_path = './models/resnet18_cifar10_best.pth'
     pruning_ratio = 0.3
-    num_epochs = 10
+    num_epochs = 90  # Standard epoch count for full workflow
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     
     print(f"\nConfiguration:")
@@ -258,8 +264,8 @@ def main():
     
     # Load data
     print("\nLoading CIFAR-10 dataset...")
-    train_loader, test_loader = get_data_loaders(batch_size=128)
-    print(f"  Train samples: {len(train_loader.dataset)}")
+    train_loader, test_loader = get_data_loaders(batch_size=128, train_subset_ratio=0.3)
+    print(f"  Train samples: {len(train_loader.dataset)} (30% subset for speed)")
     print(f"  Test samples: {len(test_loader.dataset)}")
     
     # Evaluate all methods

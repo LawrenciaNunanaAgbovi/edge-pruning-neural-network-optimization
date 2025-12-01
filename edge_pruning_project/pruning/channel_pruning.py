@@ -580,35 +580,3 @@ class ChannelPruner(StructuredPruner):
         print(f"   Optimizer: Adam")
         
         return optimizer
-
-
-if __name__ == "__main__":
-    # Test channel pruning
-    print("Testing Channel Pruning...")
-    print("=" * 50)
-    
-    # Create test ResNet-like model
-    class TestBlock(nn.Module):
-        def __init__(self, in_channels, out_channels):
-            super().__init__()
-            self.conv1 = nn.Conv2d(in_channels, out_channels, 3, padding=1)
-            self.conv2 = nn.Conv2d(out_channels, out_channels, 3, padding=1)
-            
-        def forward(self, x):
-            return self.conv2(self.conv1(x))
-    
-    test_model = nn.Sequential(
-        nn.Conv2d(3, 64, 7, stride=2, padding=3),
-        TestBlock(64, 64),
-        TestBlock(64, 128),
-        nn.AdaptiveAvgPool2d(1),
-        nn.Flatten(),
-        nn.Linear(128, 10)
-    )
-    
-    # Test channel pruning
-    pruner = ChannelPruner(test_model)
-    results = pruner.prune_by_magnitude(pruning_ratio=0.3, layer_wise=True)
-    
-    print(f"\nChannel pruning test completed!")
-    print(f"Achieved {results['compression_ratio']:.2f}x compression")

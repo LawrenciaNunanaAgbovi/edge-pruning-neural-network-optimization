@@ -105,22 +105,24 @@ plt.close()
 print("\n[FIGURE 2] Generating training curves (actual results)...")
 
 fig, ax = plt.subplots(figsize=(12, 7))
-
-epochs = range(1, 11)
 colors = {'l1': '#3498db', 'l2': '#e74c3c', 'variance': '#f39c12', 'orthogonality': '#2ecc71'}
 color_labels = {'l1': 'L1', 'l2': 'L2', 'variance': 'Variance', 'orthogonality': 'Orthogonality'}
 
+max_epochs = 0
 for method in methods:
     test_accs = results[method]['training_history']['test_accuracies']
-    ax.plot(epochs, test_accs, marker='o', linewidth=2.5, 
+    epochs = range(1, len(test_accs) + 1)
+    ax.plot(epochs, test_accs, marker='o', linewidth=2.5,
             label=color_labels[method], color=colors[method], markersize=6)
+    if len(test_accs) > max_epochs:
+        max_epochs = len(test_accs)
 
 ax.set_xlabel('Fine-tuning Epoch', fontweight='bold')
 ax.set_ylabel('Test Accuracy (%)', fontweight='bold')
 ax.set_title('Fine-tuning Training Curves for All Methods', fontweight='bold', fontsize=16)
 ax.legend(loc='lower right')
 ax.grid(alpha=0.3)
-ax.set_xticks(epochs)
+ax.set_xticks(range(1, max_epochs + 1))
 
 plt.tight_layout()
 plt.savefig(output_dir / 'figure2_training_curves_final.png', dpi=300, bbox_inches='tight')

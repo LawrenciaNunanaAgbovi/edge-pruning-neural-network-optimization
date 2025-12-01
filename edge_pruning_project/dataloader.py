@@ -84,12 +84,12 @@ class CIFAR10DataLoader:
                 transform=self.test_transform
             )
             
-            print(f"✓ CIFAR-10 datasets loaded successfully")
+            print(f" CIFAR-10 datasets loaded successfully")
             print(f"  Training samples: {len(self.train_dataset)}")
             print(f"  Test samples: {len(self.test_dataset)}")
             
         except Exception as e:
-            print(f"✗ Error loading CIFAR-10 datasets: {e}")
+            print(f" Error loading CIFAR-10 datasets: {e}")
             print("  Try setting download=True if data is not available")
             raise
     
@@ -197,35 +197,3 @@ def create_cifar10_loaders(data_dir='./data', batch_size=128, num_workers=2):
     dataset_info = data_loader.get_dataset_info()
     
     return train_loader, test_loader, dataset_info
-
-
-if __name__ == "__main__":
-    # Test the data loader
-    print("Testing CIFAR-10 Data Loader...")
-    print("=" * 50)
-    
-    try:
-        # Create data loaders
-        train_loader, test_loader, info = create_cifar10_loaders(
-            data_dir='./data',
-            batch_size=32,
-            num_workers=2
-        )
-        
-        print(f"\nDataset Info:")
-        for key, value in info.items():
-            print(f"  {key}: {value}")
-        
-        # Test loading a batch
-        print(f"\nTesting batch loading...")
-        data_iter = iter(train_loader)
-        images, labels = next(data_iter)
-        print(f"✓ Batch loaded successfully")
-        print(f"  Images shape: {images.shape}")
-        print(f"  Labels shape: {labels.shape}")
-        print(f"  Labels sample: {labels[:5].tolist()}")
-        
-        print(f"\n✓ All tests passed!")
-        
-    except Exception as e:
-        print(f"✗ Test failed: {e}")
